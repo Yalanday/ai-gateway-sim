@@ -1,0 +1,22 @@
+# AI Gateway: своя БД (postgres 16) — НЕ общий postgress-ai-calls.
+# Запуск: docker compose up -d  (из этой папки)
+# Схема накатывается автоматически при ПЕРВОМ старте (пустой volume) из docker/initdb.
+# Креды синхронизированы с .env шлюза (DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME).
+
+services:
+  ai-gateway-db:
+    image: postgres:16
+    container_name: postgress-ai-gateway
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5433:5432"   # 5432 хоста занят общим postgress-ai-calls
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: postgres
+    volumes:
+      - ai_gateway_pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  ai_gateway_pgdata:
