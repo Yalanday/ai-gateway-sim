@@ -156,7 +156,15 @@ export class NexaraProvider implements TranscribeProvider {
 }
 
 /** Единое описание ошибки для логов/ответа шлюза */
+function safeReason(value: unknown): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
 export function describe(error: unknown): string {
   const reason = (error as { response?: { data?: unknown } })?.response?.data ?? (error as Error)?.message ?? String(error);
-  return typeof reason === 'string' ? reason : JSON.stringify(reason);
+  return typeof reason === 'string' ? reason : safeReason(reason);
 }

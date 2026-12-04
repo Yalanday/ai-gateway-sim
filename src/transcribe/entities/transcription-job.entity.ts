@@ -17,16 +17,32 @@ export const STATUS_NAMES: Record<TranscriptionJobStatus, string> = {
   [TranscriptionJobStatus.FAILED]: 'failed',
 };
 
-@Entity('transcription_jobs')
+/**
+ * Джоба транскрибации в AI-схеме базы Кроноса (gnzs_platform_pg, задача
+ * gateway-kronos-webhook). PK id — bigserial, pg-драйвер отдаёт его строкой.
+ * webhook — непрозрачный JSON-passthrough отправителя ({call_id, account_id,...}),
+ * гейтвей его не интерпретирует; перед отправкой хука дополняет job_id.
+ */
+@Entity({ schema: 'ai', name: 'transcription_jobs' })
 export class TranscriptionJobEntity {
-  @PrimaryGeneratedColumn('uuid')
+  @PrimaryGeneratedColumn('increment', { type: 'bigint' })
   id: string;
 
-  @Column({ type: 'text' })
-  url: string;
+  /** Внутренний ID аккаунта платформы (заголовок x-account-id); null — тест без аккаунта */
+  @Column({ type: 'integer', nullable: true })
+  accountId: number | null;
 
-  @Column({ type: 'varchar', length: 32 })
-  provider: string;
+  /** Ссылка на аудио (качает движок или сам шлюз — зависит от провайдера) */
+  @Column({ type: 'text' })
+  link: string;
+
+  /** Passthrough-данные отправителя + job_id перед хуком */
+  @Column({ type: 'jsonb' })
+  webhook: Record<string, unknown>;
+
+  /** Числовой id движка (enum TranscriptionProviderId; 0 = fake) */
+  @Column({ type: 'smallint' })
+  providerId: number;
 
   @Column({ type: 'smallint', default: TranscriptionJobStatus.QUEUED })
   status: TranscriptionJobStatus;

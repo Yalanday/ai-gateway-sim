@@ -9,10 +9,19 @@ export interface GatewayLogger {
   error(message: string, meta?: Record<string, unknown>): void;
 }
 
+/** JSON.stringify безопасный: circular/BigInt не роняют процесс */
+function safeStringify(value: unknown): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
 export const consoleLogger: GatewayLogger = {
   log(message, meta) {
     if (meta) {
-      console.log(`${message} ${JSON.stringify(meta)}`);
+      console.log(`${message} ${safeStringify(meta)}`);
     } else {
       console.log(message);
     }
@@ -20,7 +29,7 @@ export const consoleLogger: GatewayLogger = {
 
   error(message, meta) {
     if (meta) {
-      console.error(`${message} ${JSON.stringify(meta)}`);
+      console.error(`${message} ${safeStringify(meta)}`);
     } else {
       console.error(message);
     }

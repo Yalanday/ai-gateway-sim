@@ -10,7 +10,7 @@ export class HealthController {
     return {
       status: 'ok',
       service: 'ai-gateway-sim',
-      providers: this.transcribe.providerNames,
+      providers: this.transcribe.providerIds,
       default_provider: (process.env.GATEWAY_DEFAULT_PROVIDER ?? 'fake').trim().toLowerCase(),
       llm_mode: process.env.LLM_MODE ?? 'fake',
     };

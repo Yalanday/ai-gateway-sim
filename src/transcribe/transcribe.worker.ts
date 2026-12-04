@@ -5,7 +5,8 @@ import {
   TranscriptionJobEntity,
   TranscriptionJobStatus,
 } from './entities/transcription-job.entity';
-import { TranscribeService } from './transcribe.service';
+import { PROVIDER_NAMES, TranscriptionProviderId, TranscribeService } from './transcribe.service';
+import { WebhookClient } from './webhook-client';
 import { GatewayLogger } from '../shared/console-logger';
 
 /** Период опроса очереди, мс */
@@ -28,6 +29,7 @@ export class TranscribeWorker implements OnApplicationBootstrap, OnModuleDestroy
   constructor(
     @InjectRepository(TranscriptionJobEntity) private readonly repo: Repository<TranscriptionJobEntity>,
     private readonly transcribe: TranscribeService,
+    private readonly webhook: WebhookClient,
     @Inject('GATEWAY_LOGGER') private readonly logger: GatewayLogger,
   ) {}
 
@@ -80,28 +82,39 @@ export class TranscribeWorker implements OnApplicationBootstrap, OnModuleDestroy
 
   private async process(job: TranscriptionJobEntity) {
     await this.repo.update(job.id, { status: TranscriptionJobStatus.PROCESSING });
-    this.logger.log(`[worker] processing job=${job.id} provider=${job.provider} url=${job.url}`);
+    this.logger.log(`[worker] processing job=${job.id} provider=${PROVIDER_NAMES[job.providerId as TranscriptionProviderId] ?? job.providerId} link=${job.link}`);
 
     try {
-      const provider = this.transcribe.getProvider(job.provider);
+      const provider = this.transcribe.getProvider(job.providerId as TranscriptionProviderId);
       if (!provider) {
-        throw new Error(`Unknown provider "${job.provider}"`);
+        throw new Error(`Unknown provider ${job.providerId}`);
       }
-      const result = await provider.transcribe(job.url);
+      const result = await provider.transcribe(job.link);
       await this.repo.update(job.id, {
         status: TranscriptionJobStatus.DONE,
         result,
         error: null,
       });
       this.logger.log(`[worker] done job=${job.id} — сегментов ${result.segments?.length ?? 0}`);
+      this.webhook.send(job, TranscriptionJobStatus.DONE);
     } catch (error) {
       // В catch только console.* (lessons 2026-12-03)
       const reason = error?.response?.data ?? error?.message ?? String(error);
       this.logger.error(`[worker] failed job=${job.id}`, { reason });
       await this.repo.update(job.id, {
         status: TranscriptionJobStatus.FAILED,
-        error: typeof reason === 'string' ? reason : JSON.stringify(reason),
+        error: typeof reason === 'string' ? reason : safeReason(reason),
       });
+      this.webhook.send(job, TranscriptionJobStatus.FAILED);
     }
+  }
+}
+
+/** JSON.stringify безопасный: circular/BigInt не роняют процесс */
+function safeReason(value: unknown): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
   }
 }
